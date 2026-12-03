@@ -1,88 +1,143 @@
-# Bomb-Defuse-API
+# Bomb Defuse API
 
-Backend API for **[Bomb-Defuse]**, a tournament game for the SorSU Bulan Campus library.
-CS 313 Software Engineering 1, A.Y. 2026-2027.
+A REST API for the Bomb Defuse game. Hosts build question sets and start games, players join a game with a six-digit code, and the Library Game Hub reads the results of finished games.
 
-- Developer: [Keyn Rolly M. Litrada] ([keyn-art]), BSCS [3-1]
-- Group and game concept: [Group9]
+Base URL (local): `http://localhost:3001/api/v1`
 
-This is my own build of my group's game concept. Every commit in this repository was made by me, with Git, on my own computer or in my own Codespace.
-
-## Tech stack
-
-| Layer | Tool |
-|---|---|
-| Runtime | Node.js 22 LTS or newer |
-| Web framework | Express 5 |
-| Database | PostgreSQL 16 or newer |
-| ORM and migrations | Sequelize 6 with sequelize-cli |
-
-## Setup
+## Running it
 
 ```
-git clone [https://github.com/keyn-art/Bomb-Defuse-API.git]
-cd [Bomb-Defuse-API]
 npm install
+npm run db:reset     # wipes the database, runs every migration and the three seeders
+npm run dev          # wait for: API listening on http://localhost:3001/api/v1
 ```
 
-Copy `.env.example` to `.env`, then put your own PostgreSQL password in `DB_PASSWORD`.
+## Testing
+
+The Postman collection is in the `postman` folder. To run it against a fresh database:
+
+1. `npm run db:reset`, then `npm run dev`.
+2. In Postman, open **Bomb Defuse API - Week 11**, choose **Run**, make sure all 43 requests are ticked, and click **Start run**.
+
+A clean run shows 85 tests passed and 0 failed.
+
+## Authentication
+
+**Temporary (Week 11).** Login is built in Week 12. Until then, the caller says who they are with a header holding their school ID:
 
 ```
-npm run db:create     (first time only)
-npm run db:migrate
-npm run db:seed
-npm run db:check
-npm run dev
+X-Demo-User: 2099-0001
 ```
 
-## Environment variables
+The API looks that school ID up in the users table and uses the account's role. A missing or unknown ID means nobody is signed in, so endpoints that need a user answer `401 AUTH_REQUIRED`. Anyone can type any ID, so this is **not security**. It only lets the endpoints be built and tested before login exists. Week 12 replaces it with a real token check, and the rest of the code stays the same. The API refuses to start in production while this stand-in is in place.
 
-| Key | Example | Purpose |
+Endpoints that need a user reject anonymous callers with `401 AUTH_REQUIRED`, and callers with the wrong role with `403 FORBIDDEN`.
+
+Roles: `HOST`, `ADMIN` (and signed-in players). An `ADMIN` can do anything a host can do on someone else's data.
+
+The Library Game Hub is not a user. It authenticates with a key in the `X-Hub-Key` header (see `/results`).
+
+## Endpoints
+
+| Method | Path | Who may call it |
 |---|---|---|
-| NODE_ENV | development | Which config block to use |
-| PORT | 3001 | Port the API listens on (the library assigns the final port at deployment) |
-| DB_HOST | 127.0.0.1 | PostgreSQL host |
-| DB_PORT | 5432 | PostgreSQL port |
-| DB_NAME | your_game_slug | Database name: your game slug, with underscores |
-| DB_USER | postgres | Database user |
-| DB_PASSWORD | (your own) | Database password. Never commit this. |
-| HUB_API_KEY | dev-hub-key | Key the Library Game Hub sends to read results. The library gives the real one at deployment. |
+| GET | `/health` | Anyone |
+| GET | `/game-info` | Anyone |
+| GET | `/results` | The Library Game Hub only (`X-Hub-Key` header) |
+| GET | `/question-sets` | HOST or ADMIN |
+| POST | `/question-sets` | HOST or ADMIN |
+| GET | `/question-sets/:id` | HOST or ADMIN |
+| PATCH | `/question-sets/:id` | HOST or ADMIN, and only the owner of the set (or ADMIN) |
+| DELETE | `/question-sets/:id` | HOST or ADMIN, and only the owner of the set (or ADMIN) |
+| POST | `/sessions` | HOST or ADMIN |
+| GET | `/sessions/:code` | Anyone |
+| PATCH | `/sessions/:code` | HOST or ADMIN, and only the host who started the game (or ADMIN) |
+| POST | `/sessions/:code/players` | Any signed-in user |
+| GET | `/sessions/:code/players` | Anyone |
 
-## Endpoints (Hub Contract v1.2)
+### Question sets
 
-Base URL: `http://localhost:3001/api/v1`
+- `POST /question-sets` creates a set owned by the caller. Success: `201`.
+- `GET /question-sets` lists the caller's sets. `GET /question-sets/:id` reads one.
+- `PATCH /question-sets/:id` updates a set. A body with nothing to change is rejected with `400 VALIDATION_FAILED`. A set that belongs to another host gives `403 FORBIDDEN`.
+- `DELETE /question-sets/:id` deletes a set. Success: `204`. A set that a game has used cannot be deleted: `409 QUESTION_SET_IN_USE`.
+- An unknown id gives `404 QUESTION_SET_NOT_FOUND`. An id that is not a number gives `400 VALIDATION_FAILED`.
 
-| Method | Path | Purpose | Success |
-|---|---|---|---|
-| GET | /health | Is the API up and can it reach the database? | 200 (503 when the database is down) |
-| GET | /game-info | Slug, name, group, developer, description, player limits, version | 200 |
-| GET | /results | Finished games, every player, and the top 3. Needs the `X-Hub-Key` header. Optional `?since=` | 200 (401 without the key) |
+### Game sessions
 
-## What "completed" means in my game
+- `POST /sessions` starts a game from a question set. The body names the `question_set_id`. The set must exist (`404 QUESTION_SET_NOT_FOUND`) and belong to the caller or an admin (`403 FORBIDDEN`). The caller becomes the host, a random six-digit join code is generated, and the game starts in the `LOBBY` status. Success: `201`.
+- `GET /sessions/:code` reads a game by its code. The code must be six digits (`400 VALIDATION_FAILED`). An unknown code gives `404 SESSION_NOT_FOUND`.
+- `PATCH /sessions/:code` changes the status of a game (see the status rules below).
 
-A player is completed when they answered every question, even if answers were wrong or timed out.
+**Status rules.** Status only moves forward:
 
-
-## Tables
-
-| Table | Purpose |
+| From | May become |
 |---|---|
-| `users` | Stores registered users, including their username, role, and account information. |
-| `question_sets` | Stores collections of questions created or owned by users. |
-| `questions` | Stores individual questions that belong to a question set. |
-| `choices` | Stores the possible answer choices for each question. |
-| `game_sessions` | Stores games created from question sets, including the unique join code, host, and game status. |
-| `players` | Stores users who joined a game session, including their nickname, score, and defuse progress. |
-| `answers` | Stores the answers submitted by players, including whether each answer was correct and the points earned. |
+| `LOBBY` | `RUNNING` or `CLOSED` |
+| `RUNNING` | `CLOSED` |
+| `CLOSED` | nothing |
 
+Any other change gives `409 INVALID_STATUS_CHANGE`. An unknown status value gives `400 VALIDATION_FAILED`. `started_at` is recorded when the game becomes `RUNNING`, and `ended_at` when it becomes `CLOSED`. A game closed straight from the lobby has an `ended_at` but no `started_at`.
 
-## Database scripts
+### Players
 
-| Command | What it does |
+- `POST /sessions/:code/players` joins a game with a `nickname`. A new seat gives `201` and starts at score 0.
+- Joining again as the same user returns the same seat with `200` (a rejoin). This also works while the game is running.
+- A new player cannot join a game that is no longer in the lobby: `409 SESSION_NOT_JOINABLE`.
+- A nickname already used in that game gives `409 NICKNAME_TAKEN`. A nickname that is too short gives `400 VALIDATION_FAILED`.
+- A user who is already in another unfinished game gets `409 ALREADY_IN_GAME`. After the game is closed, the user may join a new one.
+- `GET /sessions/:code/players` lists the players of a game.
+
+### Results (Library Game Hub)
+
+`GET /results` returns the finished games and how each player did. Send the key in a header:
+
+```
+X-Hub-Key: <the value of HUB_API_KEY in .env>
+```
+
+A missing or wrong key gives `401 HUB_KEY_REQUIRED`. Results are never public, because XP is exchanged for library services.
+
+Optional query parameter: `since` (an ISO date-time such as `2026-12-01T00:00:00Z`). When given, only games that ended **after** that time are returned.
+
+Response shape:
+
+```json
+{
+  "game": "bomb-defuse",
+  "developer": "keyn-art",
+  "generated_at": "2026-12-01T11:22:39.620Z",
+  "results": [
+    {
+      "session_code": "891062",
+      "started_at": "2026-12-01T06:56:48.083Z",
+      "ended_at": "2026-12-01T06:56:48.980Z",
+      "players": [
+        { "school_id": "2099-1002", "nickname": "Bea", "score": 0, "completed": false }
+      ]
+    }
+  ]
+}
+```
+
+#### Rule for "completed"
+
+- A game is **finished** when its status is `CLOSED`. Only finished games appear in `/results`.
+- A player **completed** the game when they answered **every question** in the game's question set. A set with no questions never counts as completed.
+- `school_id` comes from the user's school ID. If the user has none, their username is used instead.
+
+## Errors
+
+Every error uses the same shape:
+
+```json
+{ "error": { "code": "VALIDATION_FAILED", "message": "..." } }
+```
+
+| Status | Codes |
 |---|---|
-| npm run db:migrate | Runs migrations that have not run yet |
-| npm run db:migrate:status | Lists every migration as up or down |
-| npm run db:seed | Loads the seed data |
-| npm run db:check | Counts the rows in every table |
-| npm run db:reset | Empties the database, rebuilds every table and reloads the seed data |
-| npm run check | Runs the same automatic check that GitHub runs after every push |
+| 400 | `VALIDATION_FAILED`, `INVALID_JSON` |
+| 401 | `AUTH_REQUIRED`, `HUB_KEY_REQUIRED` |
+| 403 | `FORBIDDEN` |
+| 404 | `QUESTION_SET_NOT_FOUND`, `SESSION_NOT_FOUND` |
+| 409 | `INVALID_STATUS_CHANGE`, `SESSION_NOT_JOINABLE`, `NICKNAME_TAKEN`, `ALREADY_IN_GAME`, `QUESTION_SET_IN_USE`, `JOIN_CODE_TAKEN` |
