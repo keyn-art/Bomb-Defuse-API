@@ -21,6 +21,21 @@ The Postman collection is in the `postman` folder. To run it against a fresh dat
 
 A clean run shows 85 tests passed and 0 failed.
 
+## Demo accounts
+
+Every demo account has the same password: `keyn123`. It is for demo data only and is never used for a real account.
+
+| School ID | Name | Role |
+|---|---|---|
+| 2099-0001 | Demo Host One | HOST |
+| 2099-0002 | Demo Host Two | HOST |
+| 2099-0003 | Demo Admin | ADMIN |
+| 2099-1001 | Demo Player One | PLAYER |
+| 2099-1002 | Demo Player Two | PLAYER |
+| 2099-1003 | Demo Player Three | PLAYER |
+
+Log in with `POST /api/v1/auth/login` and send the token as `Authorization: Bearer <token>`.
+
 ## Authentication
 
 **Temporary (Week 11).** Login is built in Week 12. Until then, the caller says who they are with a header holding their school ID:
