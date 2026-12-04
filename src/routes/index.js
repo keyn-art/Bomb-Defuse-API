@@ -15,5 +15,6 @@ router.use(currentUser);
 // Mount your modules here, one line each.
 router.use('/question-sets', require('./question-set.routes'));
 router.use('/sessions', require('./game-session.routes'));
+router.use('/auth', require('./auth.routes'));
 
 module.exports = router;
