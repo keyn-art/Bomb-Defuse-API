@@ -30,4 +30,24 @@ module.exports = {
     code: 'JOIN_CODE_TAKEN',
     message: 'That join code is already used. Please try again.',
   },
+
+  // Week 12: two accounts cannot share a school ID. The username is made from
+  // the school ID, so its unique rule can fire for the same mistake.
+  uq_users_school_id: {
+    status: 409,
+    code: 'SCHOOL_ID_TAKEN',
+    message: 'An account with that school ID already exists.',
+  },
+  users_username_key: {
+    status: 409,
+    code: 'SCHOOL_ID_TAKEN',
+    message: 'An account with that school ID already exists.',
+  },
+
+  // Week 12: two accounts cannot share an email.
+  uq_users_email: {
+    status: 409,
+    code: 'EMAIL_TAKEN',
+    message: 'An account with that email already exists.',
+  },
 };
