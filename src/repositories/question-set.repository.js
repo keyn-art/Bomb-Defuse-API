@@ -1,4 +1,4 @@
-const { QuestionSet } = require('../models');
+const { QuestionSet, GameSession } = require('../models');
 
 // The only file that queries question_sets. It decides nothing:
 // it returns a row, a list, or null.
@@ -30,4 +30,10 @@ function remove(questionSet) {
   return questionSet.destroy();
 }
 
-module.exports = { findAll, findAllByOwner, findById, create, update, remove };
+// true when at least one game was started from this set
+async function isUsedByGame(questionSetId) {
+  const games = await GameSession.count({ where: { question_set_id: questionSetId } });
+  return games > 0;
+}
+
+module.exports = { findAll, findAllByOwner, findById, create, update, remove, isUsedByGame };
