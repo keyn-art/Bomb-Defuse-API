@@ -1,6 +1,6 @@
 # Bomb Defuse API
 
-A REST API for the Bomb Defuse game. Hosts build question sets and start games, players join a game with a six-digit code, and the Library Game Hub reads the results of finished games.
+A REST API for the Bomb Defuse game. Hosts build question sets and start games, players join a game with a six-digit code, and the Library Game Hub reads the results of finished games. Accounts log in with a school ID and a password and get a token.
 
 Base URL (local): `http://localhost:3001/api/v1`
 
@@ -8,18 +8,29 @@ Base URL (local): `http://localhost:3001/api/v1`
 
 ```
 npm install
-npm run db:reset     # wipes the database, runs every migration and the three seeders
-npm run dev          # wait for: API listening on http://localhost:3001/api/v1
+copy .env.example .env   # then fill in your own values (see below)
+npm run db:reset         # wipes the database, runs every migration and every seeder
+npm run dev              # wait for: API listening on http://localhost:3001/api/v1
 ```
+
+`.env` is never committed. Besides the database settings, it needs:
+
+- `HUB_API_KEY`: the key the Library Game Hub sends in `X-Hub-Key`.
+- `JWT_SECRET`: a long random text that signs the login tokens. Make one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+- `JWT_EXPIRES_IN`: how long a token lasts (`1h`).
+- `CORS_ORIGINS`: the web pages that may read the API's answers, separated by commas.
 
 ## Testing
 
-The Postman collection is in the `postman` folder. To run it against a fresh database:
+The Postman collection is in the `postman` folder: **Bomb Defuse API - Week 12**, 71 requests. To run it against a fresh database:
 
 1. `npm run db:reset`, then `npm run dev`.
-2. In Postman, open **Bomb Defuse API - Week 11**, choose **Run**, make sure all 43 requests are ticked, and click **Start run**.
+2. In Postman, import the collection and set its `hubKey` variable to the value of `HUB_API_KEY` in your `.env`. The demo password is already in the `demoPassword` variable, and `baseUrl` points to `http://localhost:3001/api/v1`.
+3. Choose **Run**, make sure all 71 requests are ticked, and click **Start run**. The folder **Log in (run this folder first)** saves a token for each demo account, and every other request sends one.
 
-A clean run shows 85 tests passed and 0 failed.
+A clean run shows 145 tests passed and 0 failed. The collection registers new accounts, so run `npm run db:reset` again before every run.
+
+The course check can also run on your computer: `node scripts/ci-check.js`.
 
 ## Demo accounts
 
@@ -34,21 +45,25 @@ Every demo account has the same password: `keyn123`. It is for demo data only an
 | 2099-1002 | Demo Player Two | PLAYER |
 | 2099-1003 | Demo Player Three | PLAYER |
 
+The seed data also has a few Week 10 accounts without a school ID. Nobody can log in as them.
+
 Log in with `POST /api/v1/auth/login` and send the token as `Authorization: Bearer <token>`.
 
 ## Authentication
 
-**Temporary (Week 11).** Login is built in Week 12. Until then, the caller says who they are with a header holding their school ID:
+Every account logs in with a school ID and a password. The login answers with a token, and the caller sends it in every later request:
 
 ```
-X-Demo-User: 2099-0001
+Authorization: Bearer <token>
 ```
 
-The API looks that school ID up in the users table and uses the account's role. A missing or unknown ID means nobody is signed in, so endpoints that need a user answer `401 AUTH_REQUIRED`. Anyone can type any ID, so this is **not security**. It only lets the endpoints be built and tested before login exists. Week 12 replaces it with a real token check, and the rest of the code stays the same. The API refuses to start in production while this stand-in is in place.
+- **Passwords** are stored only as bcrypt hashes. No answer of the API ever contains a password or its hash.
+- **A token** is a signed JWT that lasts as long as `JWT_EXPIRES_IN` (one hour). A missing header means nobody is signed in: endpoints that need a user answer `401 AUTH_REQUIRED`. A token that is changed, expired, or belongs to a removed account answers `401 INVALID_TOKEN`, on every endpoint.
+- **The role** is read from the database on every request, so a changed role counts at once.
+- **The Week 11 header `X-Demo-User` no longer identifies anyone.** It is ignored, so a request that only sends it is a request from nobody.
+- **Wrong role:** an account that is signed in but not allowed to do something gets `403 FORBIDDEN`.
 
-Endpoints that need a user reject anonymous callers with `401 AUTH_REQUIRED`, and callers with the wrong role with `403 FORBIDDEN`.
-
-Roles: `HOST`, `ADMIN` (and signed-in players). An `ADMIN` can do anything a host can do on someone else's data.
+Roles: `PLAYER`, `HOST` and `ADMIN`. A `HOST` builds question sets and starts games. An `ADMIN` can do anything a host can do on someone else's data, and is the only role that lists accounts and changes roles.
 
 The Library Game Hub is not a user. It authenticates with a key in the `X-Hub-Key` header (see `/results`).
 
@@ -59,6 +74,11 @@ The Library Game Hub is not a user. It authenticates with a key in the `X-Hub-Ke
 | GET | `/health` | Anyone |
 | GET | `/game-info` | Anyone |
 | GET | `/results` | The Library Game Hub only (`X-Hub-Key` header) |
+| POST | `/auth/register` | Anyone |
+| POST | `/auth/login` | Anyone |
+| GET | `/auth/me` | Any signed-in user |
+| GET | `/users` | ADMIN only |
+| PATCH | `/users/:id/role` | ADMIN only |
 | GET | `/question-sets` | HOST or ADMIN |
 | POST | `/question-sets` | HOST or ADMIN |
 | GET | `/question-sets/:id` | HOST or ADMIN |
@@ -69,6 +89,25 @@ The Library Game Hub is not a user. It authenticates with a key in the `X-Hub-Ke
 | PATCH | `/sessions/:code` | HOST or ADMIN, and only the host who started the game (or ADMIN) |
 | POST | `/sessions/:code/players` | Any signed-in user |
 | GET | `/sessions/:code/players` | Anyone |
+
+### Accounts and login
+
+- `POST /auth/register` creates an account. The body has `school_id` (four digits, a hyphen, four digits, such as `2099-1001`), `full_name` (2 to 100 characters), `email` and `password` (8 to 72 characters, with a letter and a number). Success: `201` with `{ "user": { ... } }`.
+  - A new account is **always a `PLAYER`**. A `role` in the body is ignored, so nobody can register as an admin.
+  - A school ID that exists gives `409 SCHOOL_ID_TAKEN`. An email that exists gives `409 EMAIL_TAKEN`. A field that is missing or wrong gives `400 VALIDATION_FAILED`.
+- `POST /auth/login` takes `school_id` and `password`. Success: `200` with `{ "token": "...", "token_type": "Bearer", "expires_in": 3600, "user": { ... } }`.
+  - A wrong password and a school ID that has no account give **the same** `401 INVALID_CREDENTIALS`, with the same message, so the login cannot be used to find out which school IDs exist.
+  - A missing field gives `400 VALIDATION_FAILED`.
+- `GET /auth/me` answers `200` with `{ "user": { ... } }` for the account that owns the token.
+- An account in an answer shows `id`, `school_id`, `full_name`, `email`, `role` and `created_at`.
+
+### Accounts, for admins
+
+- `GET /users` lists every account. Success: `200`, an array.
+- `PATCH /users/:id/role` changes the role of an account. The body is `{ "role": "PLAYER" }`, `"HOST"` or `"ADMIN"`. Success: `200` with `{ "user": { ... } }`.
+  - An admin cannot change **their own** role: `409 CANNOT_CHANGE_OWN_ROLE`. This way the last admin can never lock everyone out.
+  - An unknown id gives `404 USER_NOT_FOUND`. A role that is not one of the three gives `400 VALIDATION_FAILED`.
+- Anyone who is not an admin gets `403 FORBIDDEN`, and nobody gets `401 AUTH_REQUIRED`.
 
 ### Question sets
 
@@ -152,7 +191,7 @@ Every error uses the same shape:
 | Status | Codes |
 |---|---|
 | 400 | `VALIDATION_FAILED`, `INVALID_JSON` |
-| 401 | `AUTH_REQUIRED`, `HUB_KEY_REQUIRED` |
+| 401 | `AUTH_REQUIRED`, `INVALID_TOKEN`, `INVALID_CREDENTIALS`, `HUB_KEY_REQUIRED` |
 | 403 | `FORBIDDEN` |
-| 404 | `QUESTION_SET_NOT_FOUND`, `SESSION_NOT_FOUND` |
-| 409 | `INVALID_STATUS_CHANGE`, `SESSION_NOT_JOINABLE`, `NICKNAME_TAKEN`, `ALREADY_IN_GAME`, `QUESTION_SET_IN_USE`, `JOIN_CODE_TAKEN` |
+| 404 | `QUESTION_SET_NOT_FOUND`, `SESSION_NOT_FOUND`, `USER_NOT_FOUND` |
+| 409 | `INVALID_STATUS_CHANGE`, `SESSION_NOT_JOINABLE`, `NICKNAME_TAKEN`, `ALREADY_IN_GAME`, `QUESTION_SET_IN_USE`, `JOIN_CODE_TAKEN`, `SCHOOL_ID_TAKEN`, `EMAIL_TAKEN`, `CANNOT_CHANGE_OWN_ROLE` |
