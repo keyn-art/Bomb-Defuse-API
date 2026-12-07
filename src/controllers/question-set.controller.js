@@ -10,6 +10,7 @@ function toJson(questionSet) {
     title: questionSet.title,
     description: questionSet.description,
     user_id: questionSet.user_id,
+    cover_url: questionSet.cover_file ? `/uploads/covers/${questionSet.cover_file}` : null,
   };
   // Only present when the request asked for ?include=questions
   if (questionSet.questions) json.questions = questionSet.questions.map(questionToJson);
@@ -52,4 +53,10 @@ async function remove(req, res) {
   res.status(204).end();
 }
 
-module.exports = { list, get, create, update, remove };
+async function cover(req, res) {
+  const { id } = matchedData(req, { locations: ['params'] });
+  const questionSet = await questionSetService.setCover(id, req.file, req.user);
+  res.status(200).json(toJson(questionSet));
+}
+
+module.exports = { list, get, create, update, remove, cover };

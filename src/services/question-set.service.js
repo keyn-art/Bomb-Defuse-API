@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const questionSetRepository = require('../repositories/question-set.repository');
 const { toOffset } = require('../utils/paginate');
 const { notFound, forbidden } = require('../errors/app-error');
@@ -68,4 +70,31 @@ async function remove(id, user) {
   await questionSetRepository.remove(questionSet);
 }
 
-module.exports = { list, get, create, update, remove };
+// The upload middleware saves the file BEFORE we know who owns the set,
+// so a refused upload must delete the file again.
+function discard(file) {
+  fs.unlink(file.path, () => {});
+}
+
+// Rule: only the owner (or an admin) may change a set's cover. A new cover
+// replaces the old one, and the old file is deleted.
+async function setCover(id, file, user) {
+  let questionSet;
+  try {
+    questionSet = await findOrFail(id);
+    if (!isOwner(questionSet, user)) {
+      throw forbidden('This question set belongs to another host.');
+    }
+  } catch (error) {
+    discard(file);
+    throw error;
+  }
+  const oldFile = questionSet.cover_file;
+  const updated = await questionSetRepository.update(questionSet, { cover_file: file.filename });
+  if (oldFile) {
+    fs.unlink(path.join(file.destination, oldFile), () => {});
+  }
+  return updated;
+}
+
+module.exports = { list, get, create, update, remove, setCover };
