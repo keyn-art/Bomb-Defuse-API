@@ -1,4 +1,5 @@
-const { body, param } = require('express-validator');
+const { body, param, query } = require('express-validator');
+const { pageRules, sortRules } = require('./list.validator');
 
 // A value in the URL: /question-sets/:id
 const idParam = param('id')
@@ -38,4 +39,22 @@ const updateRules = [
   }),
 ];
 
-module.exports = { idParam, createRules, updateRules };
+// GET /question-sets?page=2&limit=5&sort=title&order=desc&q=wire
+const listRules = [
+  ...pageRules,
+  ...sortRules(['id', 'title']),
+  query('q')
+    .optional()
+    .isString().withMessage('q must be text')
+    .bail()
+    .trim()
+    .isLength({ max: 100 }).withMessage('q must be at most 100 characters long'),
+];
+
+// GET /question-sets/:id?include=questions
+const getRules = [
+  idParam,
+  query('include').optional().isIn(['questions']).withMessage('include must be questions'),
+];
+
+module.exports = { idParam, createRules, updateRules, listRules, getRules };

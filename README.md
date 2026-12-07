@@ -1,6 +1,6 @@
 # Bomb Defuse API
 
-A REST API for the Bomb Defuse game. Hosts build question sets and start games, players join a game with a six-digit code, and the Library Game Hub reads the results of finished games. Accounts log in with a school ID and a password and get a token.
+A REST API for the Bomb Defuse game. Hosts build question sets and start games, players join a game with a six-digit code, and the Library Game Hub reads the results of finished games. Accounts log in with a school ID and a password and get a token. Hosts can add questions with choices to a set, and a picture to its cover.
 
 Base URL (local): `http://localhost:3001/api/v1`
 
@@ -22,15 +22,16 @@ npm run dev              # wait for: API listening on http://localhost:3001/api/
 
 ## Testing
 
-The Postman collection is in the `postman` folder: **Bomb Defuse API - Week 12**, 71 requests. To run it against a fresh database:
+The Postman collection is in the `postman` folder: **Bomb Defuse API - Week 12**, 99 requests in six folders (Log in, Accounts, Question sets, Sessions and players, Results, Question bank). To run it against a fresh database:
 
 1. `npm run db:reset`, then `npm run dev`.
 2. In Postman, import the collection and set its `hubKey` variable to the value of `HUB_API_KEY` in your `.env`. The demo password is already in the `demoPassword` variable, and `baseUrl` points to `http://localhost:3001/api/v1`.
-3. Choose **Run**, make sure all 71 requests are ticked, and click **Start run**. The folder **Log in (run this folder first)** saves a token for each demo account, and every other request sends one.
+3. The upload requests send the files in `postman/fixtures/`. In the Postman app, set **Settings > General > Working directory** to the project folder so it finds them.
+4. Choose **Run**, make sure all 99 requests are ticked, and click **Start run**. The folder **Log in (run this folder first)** saves a token for each demo account, and every other request sends one.
 
-A clean run shows 145 tests passed and 0 failed. The collection registers new accounts, so run `npm run db:reset` again before every run.
+A clean run shows 199 tests passed and 0 failed. The collection registers new accounts and creates sets, so run `npm run db:reset` again before every run.
 
-The course check can also run on your computer: `node scripts/ci-check.js`.
+The course check runs the same collection with newman, on its own fresh database: `node scripts/ci-check.js`.
 
 ## Demo accounts
 
@@ -84,6 +85,11 @@ The Library Game Hub is not a user. It authenticates with a key in the `X-Hub-Ke
 | GET | `/question-sets/:id` | HOST or ADMIN |
 | PATCH | `/question-sets/:id` | HOST or ADMIN, and only the owner of the set (or ADMIN) |
 | DELETE | `/question-sets/:id` | HOST or ADMIN, and only the owner of the set (or ADMIN) |
+| PUT | `/question-sets/:id/cover` | HOST or ADMIN, and only the owner of the set (or ADMIN) |
+| GET | `/question-sets/:id/questions` | HOST or ADMIN, and only the owner of the set (or ADMIN) |
+| POST | `/question-sets/:id/questions` | HOST or ADMIN, and only the owner of the set (or ADMIN) |
+| PATCH | `/question-sets/:id/questions/:questionId` | HOST or ADMIN, and only the owner of the set (or ADMIN) |
+| DELETE | `/question-sets/:id/questions/:questionId` | HOST or ADMIN, and only the owner of the set (or ADMIN) |
 | POST | `/sessions` | HOST or ADMIN |
 | GET | `/sessions/:code` | Anyone |
 | PATCH | `/sessions/:code` | HOST or ADMIN, and only the host who started the game (or ADMIN) |
@@ -112,10 +118,48 @@ The Library Game Hub is not a user. It authenticates with a key in the `X-Hub-Ke
 ### Question sets
 
 - `POST /question-sets` creates a set owned by the caller. Success: `201`.
-- `GET /question-sets` lists the caller's sets. `GET /question-sets/:id` reads one.
+- `GET /question-sets` lists the caller's sets (an admin sees every set), one page at a time (see Lists). `GET /question-sets/:id` reads one. With `?include=questions`, the set comes with its questions and their choices, loaded in one query. Any other value of `include` gives `400 VALIDATION_FAILED`.
 - `PATCH /question-sets/:id` updates a set. A body with nothing to change is rejected with `400 VALIDATION_FAILED`. A set that belongs to another host gives `403 FORBIDDEN`.
 - `DELETE /question-sets/:id` deletes a set. Success: `204`. A set that a game has used cannot be deleted: `409 QUESTION_SET_IN_USE`.
 - An unknown id gives `404 QUESTION_SET_NOT_FOUND`. An id that is not a number gives `400 VALIDATION_FAILED`.
+
+### Lists
+
+`GET /question-sets` and `GET /question-sets/:id/questions` answer in one envelope:
+
+```json
+{ "data": [ ... ], "meta": { "page": 1, "limit": 10, "total": 23, "pages": 3 } }
+```
+
+| Query | Meaning |
+|---|---|
+| `page` | Which page, from 1 (default 1) |
+| `limit` | Rows per page, 1 to 50 (default 10) |
+| `sort` | A column on the allowed list: `id` or `title` for sets, `id` or `text` for questions |
+| `order` | `asc` (default) or `desc` |
+| `q` | A search word (at most 100 characters), matched anywhere in the title or the question text, ignoring case |
+
+A value that is not allowed (`sort=password`, `limit=500`) gives `400 VALIDATION_FAILED`. A search with no match is still `200`, with an empty `data` and `total` 0.
+
+### Questions and choices
+
+A question belongs to a set and has 2 to 4 choices. Only the owner of the set (or an admin) may list, add, edit or delete its questions.
+
+- `POST /question-sets/:id/questions` takes `question_text` (3 to 300 characters) and `choices`, a list of `{ "choice_text": "Red", "is_correct": false }` (text 1 to 120 characters). **Exactly one** choice must have `is_correct: true`, or the answer is `400 VALIDATION_FAILED`. The server sets the positions (`choice_index` 0, 1, 2 ...) and the question's `correct_index`. The question and its choices are saved in one transaction, so both are saved or neither is. Success: `201`.
+- `GET /question-sets/:id/questions` lists the questions of the set, with their choices (see Lists).
+- `PATCH /question-sets/:id/questions/:questionId` changes `question_text`, `choices`, or both. At least one must be sent. New `choices` replace the old ones.
+- `DELETE /question-sets/:id/questions/:questionId` deletes a question and its choices. Success: `204`.
+- A set that a game has used is **frozen**: adding, editing or deleting a question gives `409 QUESTION_SET_IN_USE`, so a game that was played can still be explained later.
+- A question that is not in this set gives `404 QUESTION_NOT_FOUND`.
+
+### Cover picture
+
+`PUT /question-sets/:id/cover` sets the picture of a set. Send `multipart/form-data` with one file in the field `cover`.
+
+- Only a PNG or JPEG, at most 1 MB.
+- The server chooses the file name (`set-<id>-<random>.png`), never the client. The file goes to `uploads/covers`, only its name is stored in `question_sets.cover_file`, and the answer shows `cover_url`, such as `/uploads/covers/set-3-4f2c....png`. That address serves the picture.
+- A new cover replaces the old one, and the old file is deleted.
+- Errors: `400 INVALID_FILE_TYPE` (not a PNG or JPEG), `400 COVER_REQUIRED` (no file), `400 INVALID_UPLOAD` (more than one file), `413 FILE_TOO_LARGE` (over 1 MB), `403 FORBIDDEN` (another host's set), `404 QUESTION_SET_NOT_FOUND`.
 
 ### Game sessions
 
@@ -190,8 +234,9 @@ Every error uses the same shape:
 
 | Status | Codes |
 |---|---|
-| 400 | `VALIDATION_FAILED`, `INVALID_JSON` |
+| 400 | `VALIDATION_FAILED`, `INVALID_JSON`, `INVALID_FILE_TYPE`, `COVER_REQUIRED`, `INVALID_UPLOAD` |
 | 401 | `AUTH_REQUIRED`, `INVALID_TOKEN`, `INVALID_CREDENTIALS`, `HUB_KEY_REQUIRED` |
 | 403 | `FORBIDDEN` |
-| 404 | `QUESTION_SET_NOT_FOUND`, `SESSION_NOT_FOUND`, `USER_NOT_FOUND` |
+| 404 | `QUESTION_SET_NOT_FOUND`, `QUESTION_NOT_FOUND`, `SESSION_NOT_FOUND`, `USER_NOT_FOUND` |
 | 409 | `INVALID_STATUS_CHANGE`, `SESSION_NOT_JOINABLE`, `NICKNAME_TAKEN`, `ALREADY_IN_GAME`, `QUESTION_SET_IN_USE`, `JOIN_CODE_TAKEN`, `SCHOOL_ID_TAKEN`, `EMAIL_TAKEN`, `CANNOT_CHANGE_OWN_ROLE` |
+| 413 | `FILE_TOO_LARGE` |

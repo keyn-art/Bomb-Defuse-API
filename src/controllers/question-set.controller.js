@@ -1,24 +1,36 @@
 const { matchedData } = require('express-validator');
 const questionSetService = require('../services/question-set.service');
+const { toJson: questionToJson } = require('./question.controller');
+const { envelope } = require('../utils/paginate');
 
 // What a client is allowed to see of a question set.
 function toJson(questionSet) {
-  return {
+  const json = {
     id: questionSet.question_set_id,
     title: questionSet.title,
     description: questionSet.description,
     user_id: questionSet.user_id,
+    cover_url: questionSet.cover_file ? `/uploads/covers/${questionSet.cover_file}` : null,
   };
+  // Only present when the request asked for ?include=questions
+  if (questionSet.questions) json.questions = questionSet.questions.map(questionToJson);
+  return json;
 }
 
 async function list(req, res) {
-  const questionSets = await questionSetService.list(req.user);
-  res.status(200).json(questionSets.map(toJson));
+  const query = matchedData(req, { locations: ['query'] });
+  const result = await questionSetService.list(req.user, query);
+  res.status(200).json(
+    envelope(result.rows.map(toJson), result.count, { page: result.page, limit: result.limit })
+  );
 }
 
 async function get(req, res) {
-  const { id } = matchedData(req);
-  const questionSet = await questionSetService.get(id, req.user);
+  const { id } = matchedData(req, { locations: ['params'] });
+  const { include } = matchedData(req, { locations: ['query'] });
+  const questionSet = await questionSetService.get(id, req.user, {
+    includeQuestions: include === 'questions',
+  });
   res.status(200).json(toJson(questionSet));
 }
 
@@ -41,4 +53,10 @@ async function remove(req, res) {
   res.status(204).end();
 }
 
-module.exports = { list, get, create, update, remove };
+async function cover(req, res) {
+  const { id } = matchedData(req, { locations: ['params'] });
+  const questionSet = await questionSetService.setCover(id, req.file, req.user);
+  res.status(200).json(toJson(questionSet));
+}
+
+module.exports = { list, get, create, update, remove, cover };

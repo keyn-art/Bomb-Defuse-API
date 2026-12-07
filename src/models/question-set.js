@@ -6,6 +6,7 @@ module.exports = (sequelize, DataTypes) =>
       title: { type: DataTypes.STRING, allowNull: false },
       description: { type: DataTypes.TEXT },
       user_id: { type: DataTypes.INTEGER, allowNull: false },
+      cover_file: { type: DataTypes.STRING(255) },
     },
     { tableName: 'question_sets', timestamps: false }
   );
