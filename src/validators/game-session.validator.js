@@ -13,13 +13,24 @@ const createRules = [
     .toInt(),
 ];
 
-// A client may only ask for RUNNING or CLOSED. LOBBY is where a game starts.
+// PATCH changes ONE thing: the status (RUNNING or CLOSED) or the question the game is on.
+// LOBBY is where a game starts, so a client may not ask for it.
 const statusRules = [
   codeParam,
   body('status')
-    .exists().withMessage('status is required')
-    .bail()
+    .optional()
     .isIn(['RUNNING', 'CLOSED']).withMessage('status must be RUNNING or CLOSED'),
+  body('current_position')
+    .optional()
+    .isInt({ min: 1 }).withMessage('current_position must be a positive whole number')
+    .toInt(),
+  body().custom((value) => {
+    const sent = ['status', 'current_position'].filter((key) => value && value[key] !== undefined);
+    if (sent.length !== 1) {
+      throw new Error('send exactly one of: status, current_position');
+    }
+    return true;
+  }),
 ];
 
 module.exports = { codeParam, createRules, statusRules };

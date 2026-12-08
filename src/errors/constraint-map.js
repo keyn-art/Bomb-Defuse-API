@@ -50,4 +50,11 @@ module.exports = {
     code: 'EMAIL_TAKEN',
     message: 'An account with that email already exists.',
   },
+
+  // Week 13: a player answers a question only once, even if two requests arrive together.
+  uq_answer_player_question: {
+    status: 409,
+    code: 'ALREADY_ANSWERED',
+    message: 'You already answered this question.',
+  },
 };

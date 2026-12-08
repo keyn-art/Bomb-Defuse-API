@@ -1,6 +1,6 @@
 # Bomb Defuse API
 
-A REST API for the Bomb Defuse game. Hosts build question sets and start games, players join a game with a six-digit code, and the Library Game Hub reads the results of finished games. Accounts log in with a school ID and a password and get a token. Hosts can add questions with choices to a set, and a picture to its cover.
+A REST API for the Bomb Defuse game. Hosts build question sets and start games, players join a game with a six-digit code, and the Library Game Hub reads the results of finished games. Accounts log in with a school ID and a password and get a token. Hosts can add questions with choices to a set, and a picture to its cover. A game is played question by question: the server shows the question, times each answer, scores it, and keeps a leaderboard.
 
 Base URL (local): `http://localhost:3001/api/v1`
 
@@ -22,14 +22,14 @@ npm run dev              # wait for: API listening on http://localhost:3001/api/
 
 ## Testing
 
-The Postman collection is in the `postman` folder: **Bomb Defuse API - Week 12**, 99 requests in six folders (Log in, Accounts, Question sets, Sessions and players, Results, Question bank). To run it against a fresh database:
+The Postman collection is in the `postman` folder: **Bomb Defuse API - Week 12**, 129 requests in seven folders (Log in, Accounts, Question sets, Sessions and players, Results, Question bank, Play a whole game). To run it against a fresh database:
 
 1. `npm run db:reset`, then `npm run dev`.
 2. In Postman, import the collection and set its `hubKey` variable to the value of `HUB_API_KEY` in your `.env`. The demo password is already in the `demoPassword` variable, and `baseUrl` points to `http://localhost:3001/api/v1`.
 3. The upload requests send the files in `postman/fixtures/`. In the Postman app, set **Settings > General > Working directory** to the project folder so it finds them.
-4. Choose **Run**, make sure all 99 requests are ticked, and click **Start run**. The folder **Log in (run this folder first)** saves a token for each demo account, and every other request sends one.
+4. Choose **Run**, make sure all 129 requests are ticked, and click **Start run**. The folder **Log in (run this folder first)** saves a token for each demo account, and every other request sends one.
 
-A clean run shows 199 tests passed and 0 failed. The collection registers new accounts and creates sets, so run `npm run db:reset` again before every run.
+A clean run shows 254 tests passed and 0 failed. The folder **Play a whole game** plays a complete game, from two players joining to the Hub reading the finished game in `/results`. The collection registers new accounts and creates sets, so run `npm run db:reset` again before every run.
 
 The course check runs the same collection with newman, on its own fresh database: `node scripts/ci-check.js`.
 
@@ -95,6 +95,9 @@ The Library Game Hub is not a user. It authenticates with a key in the `X-Hub-Ke
 | PATCH | `/sessions/:code` | HOST or ADMIN, and only the host who started the game (or ADMIN) |
 | POST | `/sessions/:code/players` | Any signed-in user |
 | GET | `/sessions/:code/players` | Anyone |
+| GET | `/sessions/:code/question` | Any signed-in user |
+| POST | `/sessions/:code/answers` | A signed-in user who has a seat in the game |
+| GET | `/sessions/:code/leaderboard` | Anyone |
 
 ### Accounts and login
 
@@ -165,7 +168,7 @@ A question belongs to a set and has 2 to 4 choices. Only the owner of the set (o
 
 - `POST /sessions` starts a game from a question set. The body names the `question_set_id`. The set must exist (`404 QUESTION_SET_NOT_FOUND`) and belong to the caller or an admin (`403 FORBIDDEN`). The caller becomes the host, a random six-digit join code is generated, and the game starts in the `LOBBY` status. Success: `201`.
 - `GET /sessions/:code` reads a game by its code. The code must be six digits (`400 VALIDATION_FAILED`). An unknown code gives `404 SESSION_NOT_FOUND`.
-- `PATCH /sessions/:code` changes the status of a game (see the status rules below).
+- `PATCH /sessions/:code` changes the status of a game, or moves it to the next question (see the status rules and Playing a game below). The body holds **exactly one** of `status` and `current_position`, or the answer is `400 VALIDATION_FAILED`.
 
 **Status rules.** Status only moves forward:
 
@@ -175,7 +178,7 @@ A question belongs to a set and has 2 to 4 choices. Only the owner of the set (o
 | `RUNNING` | `CLOSED` |
 | `CLOSED` | nothing |
 
-Any other change gives `409 INVALID_STATUS_CHANGE`. An unknown status value gives `400 VALIDATION_FAILED`. `started_at` is recorded when the game becomes `RUNNING`, and `ended_at` when it becomes `CLOSED`. A game closed straight from the lobby has an `ended_at` but no `started_at`.
+Any other change gives `409 INVALID_STATUS_CHANGE`. An unknown status value gives `400 VALIDATION_FAILED`. `started_at` is recorded when the game becomes `RUNNING`, and `ended_at` when it becomes `CLOSED`. A game that becomes `RUNNING` is on question 1 (`current_position` 1), and the server starts the clock for it. A game closed straight from the lobby has an `ended_at` but no `started_at`.
 
 ### Players
 
@@ -185,6 +188,24 @@ Any other change gives `409 INVALID_STATUS_CHANGE`. An unknown status value give
 - A nickname already used in that game gives `409 NICKNAME_TAKEN`. A nickname that is too short gives `400 VALIDATION_FAILED`.
 - A user who is already in another unfinished game gets `409 ALREADY_IN_GAME`. After the game is closed, the user may join a new one.
 - `GET /sessions/:code/players` lists the players of a game.
+
+### Playing a game
+
+A game is played one question at a time. The server owns the clock, the points and the order, and a client never chooses them.
+
+- **Next question.** The host sends `PATCH /sessions/:code` with `{ "current_position": 2 }`. Only the **next** question is allowed (`409 NOT_NEXT_QUESTION`), never one past the last (`409 NO_MORE_QUESTIONS`), and only while the game is running (`409 GAME_NOT_RUNNING`). The server restarts the clock for the new question.
+- **Read the question.** `GET /sessions/:code/question` answers with `id`, `position`, `total`, `question_text`, the `choices` (`id`, `choice_index`, `choice_text`), `question_started_at` and `time_limit_seconds` (20). It **never** shows which choice is correct. A game that is not running gives `409 GAME_NOT_RUNNING`.
+- **Answer.** `POST /sessions/:code/answers` takes only `question_id` and `choice_id`. The checks run in this order, and the first "no" decides: the game is running (`409 GAME_NOT_RUNNING`), the caller has a seat (`403 FORBIDDEN`), it is the current question (`409 NOT_CURRENT_QUESTION`), the choice belongs to that question (`400 CHOICE_NOT_IN_QUESTION`). A missing id gives `400 VALIDATION_FAILED`. Success: `201` with `question_id`, `choice_id`, `correct`, `points` and the player's new `score`.
+- **One answer per question.** A second answer to the same question gives `409 ALREADY_ANSWERED`. The database rule (UNIQUE on player and question) decides, so two requests at the same moment cannot both count. The answer and the new score are saved in one transaction.
+- **Points.** The server measures the time from `question_started_at`:
+
+```
+correct and on time:  points = round(1000 × (1 − elapsed / (2 × limit)))
+wrong or late:        points = 0           (limit = 20 seconds)
+```
+
+  For example, a correct answer after 10 seconds scores 750, and one after 0 seconds scores 1000. An answer after the limit scores 0.
+- **Leaderboard.** `GET /sessions/:code/leaderboard?limit=5` answers `{ "data": [ { "rank": 1, "nickname": "Rina", "score": 1996 } ], "meta": { ... } }`. `limit` is 1 to 50 (default 10). Players with the same score share a rank (1, 2, 2, 4).
 
 ### Results (Library Game Hub)
 
@@ -234,9 +255,9 @@ Every error uses the same shape:
 
 | Status | Codes |
 |---|---|
-| 400 | `VALIDATION_FAILED`, `INVALID_JSON`, `INVALID_FILE_TYPE`, `COVER_REQUIRED`, `INVALID_UPLOAD` |
+| 400 | `VALIDATION_FAILED`, `INVALID_JSON`, `INVALID_FILE_TYPE`, `COVER_REQUIRED`, `INVALID_UPLOAD`, `CHOICE_NOT_IN_QUESTION` |
 | 401 | `AUTH_REQUIRED`, `INVALID_TOKEN`, `INVALID_CREDENTIALS`, `HUB_KEY_REQUIRED` |
 | 403 | `FORBIDDEN` |
 | 404 | `QUESTION_SET_NOT_FOUND`, `QUESTION_NOT_FOUND`, `SESSION_NOT_FOUND`, `USER_NOT_FOUND` |
-| 409 | `INVALID_STATUS_CHANGE`, `SESSION_NOT_JOINABLE`, `NICKNAME_TAKEN`, `ALREADY_IN_GAME`, `QUESTION_SET_IN_USE`, `JOIN_CODE_TAKEN`, `SCHOOL_ID_TAKEN`, `EMAIL_TAKEN`, `CANNOT_CHANGE_OWN_ROLE` |
+| 409 | `INVALID_STATUS_CHANGE`, `SESSION_NOT_JOINABLE`, `NICKNAME_TAKEN`, `ALREADY_IN_GAME`, `QUESTION_SET_IN_USE`, `JOIN_CODE_TAKEN`, `SCHOOL_ID_TAKEN`, `EMAIL_TAKEN`, `CANNOT_CHANGE_OWN_ROLE`, `GAME_NOT_RUNNING`, `NOT_CURRENT_QUESTION`, `NOT_NEXT_QUESTION`, `NO_MORE_QUESTIONS`, `ALREADY_ANSWERED` |
 | 413 | `FILE_TOO_LARGE` |
