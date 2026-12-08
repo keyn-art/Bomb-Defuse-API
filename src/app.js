@@ -1,6 +1,8 @@
 // Builds the Express app. Does NOT start listening - server.js does that.
 const path = require('path');
 const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
 const morgan = require('morgan');
 const env = require('./config/env');
 const routes = require('./routes');
@@ -8,6 +10,17 @@ const notFound = require('./middlewares/not-found');
 const errorHandler = require('./middlewares/error-handler');
 
 const app = express();
+
+// Behind Render's proxy, the real address of a caller is in a header: trust the first proxy.
+app.set('trust proxy', 1);
+
+// helmet sets safe response headers. Pictures may be shown by other pages.
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+
+// CORS: a browser page may read our answers only if its address is in CORS_ORIGINS.
+// A call with no Origin header (curl, Postman, the Hub's server) always passes.
+// CORS does not protect /results. The Hub key does.
+app.use(cors({ origin: (origin, done) => done(null, !origin || env.corsOrigins.includes(origin)) }));
 
 // Middleware runs in this order for every request.
 if (env.nodeEnv !== 'test') app.use(morgan('dev'));   // 1. one log line per request
