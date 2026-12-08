@@ -26,6 +26,23 @@ function findInSet(questionSetId, questionId) {
   });
 }
 
+function countBySet(questionSetId) {
+  return Question.count({ where: { question_set_id: questionSetId } });
+}
+
+// The question at position 1, 2, 3 ... of a set. The order is the order they were added.
+async function findAtPosition(questionSetId, position) {
+  const rows = await Question.findAll({
+    attributes: ['question_id'],
+    where: { question_set_id: questionSetId },
+    order: [['question_id', 'ASC']],
+    limit: 1,
+    offset: position - 1,
+  });
+  if (rows.length === 0) return null;
+  return findById(rows[0].question_id);
+}
+
 // One page of a set's questions, with the total, for the { data, meta } envelope.
 function findAndCountBySet(questionSetId, { q, sort = 'id', order = 'asc', limit, offset }) {
   const where = { question_set_id: questionSetId };
@@ -69,7 +86,10 @@ function remove(question) {
 }
 
 module.exports = {
+  findById,
   findInSet,
+  countBySet,
+  findAtPosition,
   findAndCountBySet,
   createWithChoices,
   updateWithChoices,
