@@ -16,6 +16,8 @@ async function main() {
   const [, created] = await User.findOrCreate({
     where: { school_id: schoolId },
     defaults: {
+      // "username" is NOT NULL in my users table, so it is made from the school ID.
+      username: schoolId.replace('-', '_'),
       full_name: 'Library Administrator',
       email: `${schoolId}@admin.invalid`,
       role: 'ADMIN',
