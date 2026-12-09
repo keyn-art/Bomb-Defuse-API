@@ -1,10 +1,16 @@
 // Loads .env once and fails fast when a required key is missing.
 require('dotenv').config({ quiet: true });
 
-const REQUIRED = [
-  'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD',
-  'HUB_API_KEY', 'JWT_SECRET', 'CORS_ORIGINS',
-];
+const nodeEnv = process.env.NODE_ENV || 'development';
+
+// A server such as Render gives the database as ONE address in DATABASE_URL.
+// Tests never use it: they always run on the local test database, so they
+// can never touch live data.
+const databaseUrl = nodeEnv === 'test' ? null : process.env.DATABASE_URL || null;
+
+const REQUIRED = ['HUB_API_KEY', 'JWT_SECRET', 'CORS_ORIGINS'];
+if (!databaseUrl) REQUIRED.push('DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD');
+
 const missing = REQUIRED.filter((key) => !process.env[key]);
 
 if (missing.length > 0) {
@@ -14,8 +20,11 @@ if (missing.length > 0) {
   );
 }
 
+// When the tests run, the database is <DB_NAME>_test, never your own data.
+const dbName = nodeEnv === 'test' ? `${process.env.DB_NAME}_test` : process.env.DB_NAME;
+
 module.exports = {
-  nodeEnv: process.env.NODE_ENV || 'development',
+  nodeEnv,
   port: Number(process.env.PORT) || 3001,
   hubApiKey: process.env.HUB_API_KEY,
   // Week 12: tokens and passwords.
@@ -27,9 +36,12 @@ module.exports = {
   // Which web pages may read the API's answers (CORS).
   corsOrigins: process.env.CORS_ORIGINS.split(',').map((origin) => origin.trim()),
   db: {
+    url: databaseUrl,
+    // A hosted database wants an encrypted connection: DB_SSL=true.
+    ssl: process.env.DB_SSL === 'true',
     host: process.env.DB_HOST,
     port: Number(process.env.DB_PORT),
-    name: process.env.DB_NAME,
+    name: dbName,
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
   },
