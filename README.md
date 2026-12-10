@@ -13,7 +13,7 @@ npm run db:reset         # wipes the database, runs every migration and every se
 npm run dev              # wait for: API listening on http://localhost:3001/api/v1
 ```
 
-`.env` is never committed. Besides the database settings, it needs:
+`.env` is never committed. Besides the database settings (on a server, one `DATABASE_URL` replaces them, see Deploying), it needs:
 
 - `HUB_API_KEY`: the key the Library Game Hub sends in `X-Hub-Key`.
 - `JWT_SECRET`: a long random text that signs the login tokens. Make one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
@@ -32,6 +32,35 @@ The Postman collection is in the `postman` folder: **Bomb Defuse API - Week 12**
 A clean run shows 254 tests passed and 0 failed. The folder **Play a whole game** plays a complete game, from two players joining to the Hub reading the finished game in `/results`. The collection registers new accounts and creates sets, so run `npm run db:reset` again before every run.
 
 The course check runs the same collection with newman, on its own fresh database: `node scripts/ci-check.js`.
+
+## Running the tests
+
+```
+npm test                # 47 tests, about 15 seconds
+npm run test:coverage   # the same, with a coverage summary (84.8% of the lines in src/)
+```
+
+The tests run on their **own** database, `<DB_NAME>_test` (for example `bomb_defuse_test`). It is created and rebuilt before every run, so your own data is never touched. In test mode the API ignores `DATABASE_URL`, so a test can never reach a live database.
+
+| Kind | Files | What they prove |
+|---|---|---|
+| Unit tests | `tests/unit/scoring.test.js`, `tests/unit/play.service.test.js`, `tests/unit/example.results.service.test.js` | The rules alone: scoring, the answer checks, the ranks. `play.service.test.js` replaces the repositories with fakes (`jest.mock`), so no database is used. |
+| HTTP tests | `tests/api/accounts.api.test.js`, `tests/api/gameplay.api.test.js`, `tests/api/example.hub.api.test.js` | A real request through the whole app (supertest): accounts and tokens, the question bank, a whole game, the Hub endpoints and CORS. |
+
+## Deploying
+
+The API runs on Render: `render.yaml` describes one web service and one PostgreSQL database. The settings are typed in the Render dashboard, never written in a file.
+
+| Setting | Meaning |
+|---|---|
+| `DATABASE_URL` | The database address, filled in by Render. It replaces the five `DB_` settings. |
+| `DB_SSL` | `true` when the database wants an encrypted connection. |
+| `JWT_SECRET` | Signs the tokens. Render makes a random one. |
+| `HUB_API_KEY` | The key the Library Game Hub sends in `X-Hub-Key`. |
+| `CORS_ORIGINS` | The web pages that may read the answers, separated by commas. |
+| `ADMIN_SCHOOL_ID`, `ADMIN_PASSWORD` | The first administrator (the password needs 12 characters or more). |
+
+`npm run start:render` starts the server: it runs the migrations, creates the first administrator if that account does not exist, and starts the API. `/api/v1/health` is the health check.
 
 ## Demo accounts
 

@@ -41,6 +41,16 @@ One entry per milestone, written the week you did it. Newest at the bottom.
 - What I would explain to a classmate: The server decides the points, never the client. When a player answers, the client only says which choice they picked. The server looks at its own clock and at the question it holds, works out if the answer is right, and adds the points in the same transaction that saves the answer. That way nobody can cheat by sending a bigger score or a different time.
 
 ## M4 · Automated tests and server preparation
+- Dates worked: Dec 8 to Dec 9, 2026 · Time spent: about 6 hours
+- Goal: Make the API ready for a server (safe headers, CORS, one database address, a start script) and prove it works with automated tests.
+- What I built: In `app.js`: helmet, CORS (only the addresses in `CORS_ORIGINS`) and the trust proxy setting. In `env.js`, `database.js` and `models/index.js`: `DATABASE_URL`, `DB_SSL`, and a separate `<DB_NAME>_test` database when testing. In `package.json`: `start:render` (migrate, create the first admin, start) and `sequelize-cli` moved to `dependencies`. `render.yaml` with my own names, and a fix to `scripts/create-admin.js`. The tests: `scoring.test.js`, `play.service.test.js` (the repositories replaced with `jest.mock`), `accounts.api.test.js` and `gameplay.api.test.js` (supertest), so 47 tests in 6 files cover 84.77% of the lines in `src`.
+- AI tool used: Claude, for step-by-step guidance and for drafting code and files (the server settings, the tests and the README). I ran every command myself, read the errors, and tested the results.
+- Evidence: [pull request link] · 116734b (CORS, helmet, trust proxy) · 5b5333f (DATABASE_URL and the test database) · 01f50ba (start:render and the admin fix) · af8628f (my own tests)
+- Problem I hit: The kit's `create-admin.js` script makes the first administrator on a new server, but it did not give that account a `username`, and my users table needs one.
+- How I solved it: I remembered the same error from Milestone 1 (`null value in column "username"`), so I added `username` to the script before deploying. Then I rehearsed a production start on my computer: an empty database, `NODE_ENV=production` and `DATABASE_URL`. The migrations ran, the admin was created, `/health` said the database was up, and the admin could log in.
+- Decision I made and why: Tests always run on `<DB_NAME>_test`, and in test mode the API ignores `DATABASE_URL`. A test wipes and rebuilds its database, so it must never be able to reach live data. The cost is a second database on my computer. I also made CORS an allow-list and not a `*`, so only the pages I name can read my answers. The cost is that every new front-end address has to be added to `CORS_ORIGINS`.
+- Changes to my design set: No table changed. The deployment settings are new: `DATABASE_URL`, `DB_SSL`, `ADMIN_SCHOOL_ID` and `ADMIN_PASSWORD`, and the API now has a start script for a server.
+- What I would explain to a classmate: A unit test checks one rule alone. I replace the repository with a fake (`jest.mock`), so the test is fast and needs no database, and if it fails, I know the rule is wrong. An HTTP test sends a real request through every layer, so it proves the layers work together. I need both, because a rule can be right while the route in front of it is wrong.
 
 ## M5 · API documentation and deployment
 
