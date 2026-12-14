@@ -1,4 +1,4 @@
-// Scoring (AklatArena's formula, and mine):
+// Scoring (the formula given in the course module):
 //   correct and on time:  points = round(base × (1 − elapsed / (2 × limit)))
 //   wrong or late:        points = 0
 // Example: base 1000, limit 20 seconds, correct after 10 seconds -> 750.
