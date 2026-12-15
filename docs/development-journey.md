@@ -54,6 +54,18 @@ One entry per milestone, written the week you did it. Newest at the bottom.
 
 ## M5 · API documentation and deployment
 
+- Dates worked: Dec 14 to Dec 15, 2026 · Time spent: about 9 hours
+- Goal: Document every endpoint with OpenAPI and Swagger UI, then put the API live on Render.
+- What I built: `src/docs/openapi.yaml` (26 endpoints), the docs routes in `src/routes/index.js`, the Swagger page title in `src/routes/docs.routes.js`, the docs test `tests/api/docs.api.test.js`, the Render Blueprint deploy from `render.yaml`, and the Live API line, badge and deploy steps in the README.
+- Evidence: Pull request #9 https://github.com/keyn-art/Bomb-Defuse-API/pull/9 and pull request #10 https://github.com/keyn-art/Bomb-Defuse-API/pull/10 · commits 6c76674, 0c4f91d, 245ffdf, 39ed8b5, 96d2ec7
+- Problem I hit: Swagger said "Failed to fetch" when I tried the login, and later the API stopped with a YAML error because `FinishedGame` appeared twice. On Render, `/results` answered 401 even though the key in Postman looked right.
+- How I solved it: The API was not running, so I started it with `npm run dev`. For the YAML error I deleted the old copy of `FinishedGame` and fixed its indentation. For the 401 I measured the key in Postman (64 characters, no spaces), so the problem was the value on Render. I pasted the key again in the Environment page, saved, and waited for the deploy to go Live.
+- Decision I made and why: I documented `rank` as nullable in `/results` because a player who did not finish has no rank. I also removed `additionalProperties: true` so the document lists every field the API sends. The cost is that I must update the YAML when a field changes. I also kept the live API on the free plan, so it sleeps after 15 minutes and the database expires after 30 days (about January 13, 2027).
+- Changes to my design set: none
+- What I would explain to a classmate: The server measures the time and works out the points, not the player. The answer request carries only the question id and the choice id, and the server compares the current time with question_started_at, so nobody can send a faster time or their own score. The answer and the new score are saved in one transaction, so both are saved or neither is.
+
+AI tools: I used Claude to guide me step by step through Swagger, the YAML fixes, Render and Postman. I tested everything on my own computer and I can explain the code and settings I submitted.
+
 ## M6 · The SE1 portfolio and the release
 
 ## M7 · The Test Report
