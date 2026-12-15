@@ -1,8 +1,14 @@
 # Bomb Defuse API
 
+![CS 313 check](https://github.com/keyn-art/Bomb-Defuse-API/actions/workflows/check.yml/badge.svg)
+
 A REST API for the Bomb Defuse game. Hosts build question sets and start games, players join a game with a six-digit code, and the Library Game Hub reads the results of finished games. Accounts log in with a school ID and a password and get a token. Hosts can add questions with choices to a set, and a picture to its cover. A game is played question by question: the server shows the question, times each answer, scores it, and keeps a leaderboard.
 
 Base URL (local): `http://localhost:3001/api/v1`
+
+Live API: https://bomb-defuse-keyn.onrender.com/api/v1
+
+API documentation: https://bomb-defuse-keyn.onrender.com/api/v1/docs/
 
 ## Running it
 
@@ -61,6 +67,16 @@ The API runs on Render: `render.yaml` describes one web service and one PostgreS
 | `ADMIN_SCHOOL_ID`, `ADMIN_PASSWORD` | The first administrator (the password needs 12 characters or more). |
 
 `npm run start:render` starts the server: it runs the migrations, creates the first administrator if that account does not exist, and starts the API. `/api/v1/health` is the health check.
+
+### Deploying to Render
+
+1. Sign in to render.com with GitHub, choose New, then Blueprint, and pick this repository.
+2. Type the four values Render asks for: `HUB_API_KEY` (a long random key), `CORS_ORIGINS`, `ADMIN_SCHOOL_ID` and `ADMIN_PASSWORD` (12 characters or more). They are never written in a file.
+3. Apply. Render builds the web service `bomb-defuse-keyn` and the database `bomb-defuse-keyn-db` from `render.yaml`, then runs `npm run start:render`.
+4. Open `/api/v1/health`. It must answer `"database": "up"`.
+5. Log in as the admin, register a host and two players, promote the host, and play a short game to check the live API.
+
+Limits of the free plan: the service sleeps after 15 minutes without requests and takes about a minute to wake up, so open `/api/v1/health` first. The free database expires 30 days after it was created (about January 13, 2027). Uploaded cover pictures vanish when the service restarts, because there is no disk.
 
 ## Demo accounts
 
