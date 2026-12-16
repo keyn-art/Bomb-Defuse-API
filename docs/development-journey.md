@@ -67,5 +67,15 @@ One entry per milestone, written the week you did it. Newest at the bottom.
 AI tools: I used Claude to guide me step by step through Swagger, the YAML fixes, Render and Postman. I tested everything on my own computer and I can explain the code and settings I submitted.
 
 ## M6 · The SE1 portfolio and the release
+- Dates worked: Dec 16, 2026 · Time spent: not recorded
+- Goal: Turn the finished API into a portfolio a classmate or the SE2 team can understand, run and build on.
+- What I built: The technical specification, user guide, SE2 handoff, data dictionary, generated API reference, and README portfolio links. I added architecture, ERD, class, use-case, activity and sequence diagrams, and updated the changelog for version 1.0.0. The API reference is generated from the OpenAPI file; the data dictionary is generated from the migrated PostgreSQL schema while keeping the table and column descriptions.
+- AI tool used: Not recorded for this milestone. I checked the portfolio against the repository's API, migrations, tests and deployment configuration.
+- Evidence: Pull request #12 · commit c66d17a (`docs: update API reference`) · `docs/technical-spec.md`, `docs/user-guide.md`, `docs/se2-handoff.md`, `docs/data-dictionary.md`, `docs/api-reference.md`, `docs/diagrams/` and `CHANGELOG.md`.
+- Problem I addressed: A manually maintained endpoint list or database dictionary can drift away from the implementation, especially when routes or migrations change.
+- How I addressed it: I made the API reference derive from `src/docs/openapi.yaml` and the data dictionary derive from the live migrated schema. The generators preserve the descriptions, so the structural details can be refreshed without losing the human-readable explanations.
+- Decision I made and why: I kept the reference generated rather than maintaining a second endpoint list, and documented the free Render plan's cold starts, expiring database and non-durable uploaded files in the handoff. This reduces documentation drift and gives the next team realistic deployment constraints; the cost is that the dictionary needs a migrated database and generated documents must be refreshed when the source changes.
+- Changes to my design set: No application schema or endpoint behavior changed. I completed the design and handoff materials, and recorded the API as version 1.0.0 in the changelog.
+- What I would explain to a classmate: A portfolio should tell someone how the system is built and how to use it, not just list its features. I used the OpenAPI document and database schema as sources for generated references so that the endpoint and column details have a better chance of matching the real API. I also wrote down deployment limits, because a free service can sleep and uploaded files on its local disk are not permanent.
 
 ## M7 · The Test Report
