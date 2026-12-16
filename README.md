@@ -10,6 +10,15 @@ Live API: https://bomb-defuse-keyn.onrender.com/api/v1
 
 API documentation: https://bomb-defuse-keyn.onrender.com/api/v1/docs/
 
+## Portfolio and handoff
+
+- [Technical specification](docs/technical-spec.md)
+- [Data dictionary](docs/data-dictionary.md)
+- [Generated API reference](docs/api-reference.md)
+- [User guide](docs/user-guide.md)
+- [SE2 frontend handoff](docs/se2-handoff.md)
+- [Design diagrams](docs/diagrams/)
+
 ## Running it
 
 ```
@@ -42,8 +51,8 @@ The course check runs the same collection with newman, on its own fresh database
 ## Running the tests
 
 ```
-npm test                # 47 tests, about 15 seconds
-npm run test:coverage   # the same, with a coverage summary (84.8% of the lines in src/)
+npm test                # 50 tests
+npm run test:coverage   # the same, with a coverage summary (86.22% of the lines in src/)
 ```
 
 The tests run on their **own** database, `<DB_NAME>_test` (for example `bomb_defuse_test`). It is created and rebuilt before every run, so your own data is never touched. In test mode the API ignores `DATABASE_URL`, so a test can never reach a live database.
