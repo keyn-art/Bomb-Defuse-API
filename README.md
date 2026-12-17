@@ -44,9 +44,19 @@ The Postman collection is in the `postman` folder: **Bomb Defuse API - Week 12**
 3. The upload requests send the files in `postman/fixtures/`. In the Postman app, set **Settings > General > Working directory** to the project folder so it finds them.
 4. Choose **Run**, make sure all 129 requests are ticked, and click **Start run**. The folder **Log in (run this folder first)** saves a token for each demo account, and every other request sends one.
 
+For Newman, the collection's `hubKey` defaults to the local example key `dev-hub-key`, matching `.env.example`. If you changed `HUB_API_KEY` in `.env`, pass the same local value with `--env-var "hubKey=your-local-HUB_API_KEY"` when running Newman; do not save a real key in the collection.
+
 A clean run shows 254 tests passed and 0 failed. The folder **Play a whole game** plays a complete game, from two players joining to the Hub reading the finished game in `/results`. The collection registers new accounts and creates sets, so run `npm run db:reset` again before every run.
 
 The course check runs the same collection with newman, on its own fresh database: `node scripts/ci-check.js`.
+
+For the localhost smoke flow in the test report, import `postman/Bomb Defuse API - Local Smoke.postman_collection.json` and run the whole collection, or use:
+
+```
+npx newman run "postman/Bomb Defuse API - Local Smoke.postman_collection.json"
+```
+
+Start the API first with `npm run dev`. The collection checks health, game info, admin promotion, a two-player game, and Hub results. It creates a smoke account, set, and game on each run; use only with localhost. The `hubKey` default matches `.env.example`; override it in Postman if your local `HUB_API_KEY` is different.
 
 ## Running the tests
 

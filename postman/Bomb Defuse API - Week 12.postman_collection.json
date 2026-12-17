@@ -5769,7 +5769,7 @@
     },
     {
       "key": "hubKey",
-      "value": ""
+      "value": "dev-hub-key"
     },
     {
       "key": "demoPassword",
